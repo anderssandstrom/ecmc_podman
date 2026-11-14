@@ -7,7 +7,9 @@ usage() {
 Usage: run-sim.sh [options] STARTUP_FILE [MACRO=value ...]
 
 Options:
+  --local-sources    Build/reuse sibling ecmc, ecmccfg and ecmccomp worktrees
   --image IMAGE       Container image (default: ecmc-dev:v11.2.0_RC1)
+  --container-name NAME  Podman container name (optional)
   --ioc-name NAME     IOC name and default PV prefix (iocsh -n)
   --root DIRECTORY    Mount this configuration tree instead of the startup directory
   --env NAME=value    Set a container environment variable (repeatable)
@@ -47,6 +49,7 @@ EOF
 fail() { printf 'run-sim: %s\n' "$*" >&2; exit 1; }
 image=ecmc-dev:v11.2.0_RC1
 image_explicit=0
+local_sources=0
 rebuild_ecmc=0
 ecmc_remote=https://github.com/anderssandstrom/ecmc.git
 ecmc_ref=
@@ -61,6 +64,7 @@ ecmccfg_version=
 ecmccomp_version=
 root=
 ioc_name=
+container_name=
 hardware_sim=0
 sim_prefix=
 sim_master=0
@@ -73,7 +77,7 @@ script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 while (($#)); do
     case "$1" in
         -h|--help) usage; exit 0 ;;
-        --image|--root|--env|--ecmc-version|--ecmccfg-version|--ecmccomp-version|--ioc-name|--sim-prefix|--sim-master|--sim-settings|--ecmc-remote|--ecmc-ref|--ecmccfg-remote|--ecmccfg-ref|--ecmccomp-remote|--ecmccomp-ref)
+        --container-name|--image|--root|--env|--ecmc-version|--ecmccfg-version|--ecmccomp-version|--ioc-name|--sim-prefix|--sim-master|--sim-settings|--ecmc-remote|--ecmc-ref|--ecmccfg-remote|--ecmccfg-ref|--ecmccomp-remote|--ecmccomp-ref)
             (($# >= 2)) && [[ -n $2 ]] || fail "$1 requires a value"
             case "$1" in
                 --ecmc-remote) ecmc_remote=$2; rebuild_ecmc=1 ;;
@@ -88,6 +92,7 @@ while (($#)); do
                     sim_master=$2 ;;
                 --sim-settings) sim_settings=$2 ;;
                 --ecmccomp-version) ecmccomp_version=$2; env_args+=(--env "RUN_SIM_ECMCCOMP_VERSION=$2") ;;
+                --container-name) container_name=$2 ;;
                 --image) image=$2; image_explicit=1 ;;
                 --root) root=$2 ;;
                 --ioc-name)
@@ -100,6 +105,7 @@ while (($#)); do
                     env_args+=(--env "$2") ;;
             esac
             shift 2 ;;
+        --local-sources) local_sources=1; shift ;;
         --hardware-sim) hardware_sim=1; shift ;;
         --rebuild-ecmc) rebuild_ecmc=1; shift ;;
         --rebuild-ecmccfg) rebuild_ecmccfg=1; shift ;;
@@ -133,6 +139,10 @@ for module in ecmc ecmccfg ecmccomp; do
         build_args+=("--$module-version" "${!version_var}")
     fi
 done
+if ((local_sources)); then
+    (( !rebuild )) || fail '--local-sources cannot be combined with remote/ref rebuild options'
+    rebuild=1
+fi
 if ((rebuild && !image_explicit)); then image=ecmc-dev:simulation; fi
 (($#)) || { usage >&2; exit 1; }
 startup=$1
@@ -168,11 +178,13 @@ fi
 
 # Allow read-only source mounts on SELinux hosts without relabeling Git trees.
 cmd=(podman run --rm -i --security-opt label=disable)
+if [[ -n $container_name ]]; then cmd+=(--name "$container_name"); fi
 if [[ -t 0 && -t 1 ]]; then cmd+=(-t); fi
 cmd+=(--volume "$root:/config:ro" --workdir "/config$relative_dir")
 if ((ports)); then
-    cmd+=(-p 127.0.0.1:5064:5064/tcp -p 127.0.0.1:5064:5064/udp
-          -p 127.0.0.1:5065:5065/udp)
+    # CA clients use their host-side repeater; publishing its port conflicts
+    # with caRepeater started by PyEpics or other local clients.
+    cmd+=(-p 127.0.0.1:5064:5064/tcp -p 127.0.0.1:5064:5064/udp)
 fi
 cmd+=(--volume "$script_dir/prepare-startup.py:/run/ecmc-runner/prepare-startup.py:ro"
       --volume "$script_dir/container/run-ioc.sh:/run/ecmc-runner/run-ioc.sh:ro"
@@ -187,7 +199,11 @@ if [[ -n $sim_settings ]]; then
 fi
 cmd+=("$image" /bin/bash /run/ecmc-runner/run-ioc.sh "./$startup_name" "$@")
 if ((rebuild)); then
-    build_cmd=("$script_dir/build-image.sh" --image "$image" "${build_args[@]}")
+    build_cmd=("$script_dir/build-image.sh" --image "$image")
+    if ((local_sources)); then
+        build_cmd=(python3 "$script_dir/build-local.py" --image "$image")
+    fi
+    if ((${#build_args[@]})); then build_cmd+=("${build_args[@]}"); fi
     if ((dry_run)); then build_cmd+=(--dry-run); fi
     "${build_cmd[@]}"
 fi

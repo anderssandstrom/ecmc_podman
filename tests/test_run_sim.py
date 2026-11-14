@@ -35,6 +35,28 @@ class RunSimTests(unittest.TestCase):
             self.assertIn(f'RUN_SIM_{module}_VERSION=custom', lines[1])
         self.assertTrue(all('ecmc-dev:simulation' in line for line in lines))
 
+    def test_host_repeater_port_is_not_published(self):
+        result = self.run_script('--dry-run')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('127.0.0.1:5064:5064/udp', result.stdout)
+        self.assertNotIn('5065:5065', result.stdout)
+
+    def test_container_name_is_forwarded(self):
+        result = self.run_script('--dry-run', '--container-name', 'slit-test-owned')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('--name slit-test-owned', result.stdout)
+
+    def test_local_sources_dry_run(self):
+        result = self.run_script('--local-sources', '--dry-run')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('org.ecmc.local-sources=', result.stdout)
+        self.assertIn('podman run ', result.stdout)
+
+    def test_local_sources_reject_remote_refs(self):
+        result = self.run_script('--local-sources', '--ecmc-ref', 'main', '--dry-run')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('cannot be combined', result.stderr)
+
     def test_missing_refs_fail(self):
         for module in ('ecmc', 'ecmccfg', 'ecmccomp'):
             result = self.run_script('--dry-run', f'--rebuild-{module}')

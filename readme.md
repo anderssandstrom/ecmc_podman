@@ -49,6 +49,39 @@ The build defaults to tag `ecmc-dev:v11.2.0_RC1`; use `--image` on both scripts
 for a different image. Rebuild older images to get packaged Python models and
 dependencies. No manual installation inside a running container is needed.
 
+## Use the engineering repository's local submodules
+
+The engineering GUI enables **Use local ecmc, ecmccfg and ecmccomp submodules**
+by default, using image `ecmc-dev:local`. From the engineering repository root:
+
+```bash
+./ecmc_podman/run-sim.sh --local-sources --image ecmc-dev:local \
+  --ioc-name SIMIOC --hardware-sim path/to/startup.cmd
+```
+
+This uses the existing sibling checkouts, including tracked edits, deletions,
+non-ignored untracked files and recursively initialized submodules. It does not
+fetch or change those checkouts. Python 3 and Git are required on the host.
+Ignored files (including ignored build outputs) and Git metadata are excluded.
+Initialize missing nested submodules with `git submodule update --init --recursive`.
+
+Each launch snapshots the sources and fingerprints file contents, executable
+permissions, revisions, build recipe and container helpers. If the selected
+image has the matching fingerprint label, it is reused without building.
+Otherwise Podman's layer cache rebuilds from the first changed layer onward;
+changes to ecmccfg/ecmccomp do not recompile the earlier ECMC layer. The first
+local build can take as long as a normal image build. Deleting the image or
+pruning the layer cache requires rebuilding. A failed build never starts the IOC.
+Switching branches, pulling updates or editing files is detected on the next launch.
+
+`--MODULE-version` sets the installed name, independently of the local revision.
+`--local-sources` cannot be combined with remote/ref rebuild options. Without
+`--local-sources`, CLI behavior remains unchanged: use the selected prebuilt
+image or explicit remote refs. Uncheck the GUI option to use a prebuilt image.
+Local builds replace the chosen image tag, so use a separate tag for development.
+Inspect `/opt/source-revisions.txt` in the image for commits and content hashes;
+`org.ecmc.local-sources` is the image label used for cache validation.
+
 ## Custom ecmc, ecmccfg and ecmccomp versions
 
 Each module has two independent build settings:
@@ -295,7 +328,9 @@ selected ecmc/ecmccfg versions; arbitrary mixed versions are not guaranteed.
 
 ## Access PVs from macOS or the Linux host
 
-Channel Access ports 5064 (TCP/UDP) and 5065 (UDP) are published on localhost.
+Channel Access server port 5064 (TCP/UDP) is published on localhost.
+Repeater port 5065 is not published: host clients use their local caRepeater,
+which may already own that port.
 Default broadcast discovery does not reach the container through this setup
 and can produce `Channel connect timed out`. Set this in the client terminal:
 
