@@ -50,11 +50,14 @@ class LocalBuildTests(unittest.TestCase):
     def test_matching_label_skips_build_and_failed_build_is_not_cached(self):
         def prepare(here, repository, context):
             (context / 'Containerfile').write_text('FROM scratch\n')
+            return {'ecmc': 'v11.2.3_RC1', 'ecmccfg': 'v11.2.3_RC1'}
 
         with patch.object(local, 'prepare', side_effect=prepare), patch('sys.argv', ['build-local.py', '--image', 'test']), patch.object(local.subprocess, 'run') as run:
             run.return_value = subprocess.CompletedProcess([], 1, '', '')
             local.main()
             build = run.call_args_list[-1].args[0]
+            self.assertIn('ECMC_VERSION=v11.2.3_RC1', build)
+            self.assertIn('ECMCCFG_VERSION=v11.2.3_RC1', build)
             label = build[build.index('--label') + 1].split('=', 1)[1]
             run.reset_mock()
             run.return_value = subprocess.CompletedProcess([], 0, label + '\n', '')
@@ -64,3 +67,21 @@ class LocalBuildTests(unittest.TestCase):
             run.side_effect = [subprocess.CompletedProcess([], 1, '', ''), subprocess.CalledProcessError(7, 'podman')]
             with self.assertRaises(subprocess.CalledProcessError):
                 local.main()
+
+    def test_source_version_branch_and_detached(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            subprocess.run(['git', 'init', '-q', str(root)], check=True)
+            def run(*args):
+                subprocess.run(['git', '-C', str(root), *args], check=True,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            run('-c', 'user.name=Test', '-c', 'user.email=test@example.org',
+                'commit', '--allow-empty', '-m', 'initial')
+            run('checkout', '-b', 'v11.2.3_RC1')
+            self.assertEqual(local.source_version(root), 'v11.2.3_RC1')
+            run('checkout', '--detach')
+            self.assertEqual(local.source_version(root), 'v11.2.3_RC1')
+            run('branch', '-D', 'v11.2.3_RC1')
+            self.assertTrue(local.source_version(root).startswith('0.0.0_git'))
+            run('tag', 'v11.2.3')
+            self.assertEqual(local.source_version(root), 'v11.2.3')

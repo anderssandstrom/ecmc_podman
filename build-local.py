@@ -115,10 +115,32 @@ def digest_tree(root):
     return digest.hexdigest()
 
 
+# Only release-shaped names are used as PSI module versions. Development
+# branches and ambiguous detached checkouts get a revision-specific name.
+RELEASE = re.compile(r'v?[0-9]+\.[0-9]+\.[0-9]+(?:[_.-][A-Za-z0-9]+)*')
+
+def source_version(root):
+    branch = git(root, 'rev-parse', '--abbrev-ref', 'HEAD').decode().strip()
+    if RELEASE.fullmatch(branch):
+        return branch
+    tags = git(root, 'tag', '--points-at', 'HEAD').decode().splitlines()
+    releases = sorted({tag for tag in tags if RELEASE.fullmatch(tag)})
+    if len(releases) == 1:
+        return releases[0]
+    if not releases:
+        refs = git(root, 'for-each-ref', '--points-at=HEAD',
+                   '--format=%(refname)', 'refs/heads', 'refs/remotes').decode().splitlines()
+        releases = sorted({ref.split('/')[-1] for ref in refs
+                           if RELEASE.fullmatch(ref.split('/')[-1])})
+        if len(releases) == 1:
+            return releases[0]
+    return '0.0.0_git' + git(root, 'rev-parse', '--short=12', 'HEAD').decode().strip()
+
 def prepare(here, repository, context):
     shutil.copytree(here / 'container', context / 'container', ignore=shutil.ignore_patterns('__pycache__'))
     shutil.copyfile(here / 'prepare-startup.py', context / 'prepare-startup.py')
     recipe = (here / 'Containerfile').read_text()
+    detected = {}
     for module, target in MODULES.items():
         root = repository / module
         (context / 'sources').mkdir(exist_ok=True)
@@ -126,6 +148,8 @@ def prepare(here, repository, context):
         with tarfile.open(source_archive, 'w') as archive:
             archive_snapshot(root, archive)
         revision = git(root, 'rev-parse', 'HEAD').decode().strip()
+        if module != 'ecmccomp':
+            detected[module] = source_version(root)
         fingerprint = hashlib.sha256(source_archive.read_bytes()).hexdigest()
         metadata = f'{target} local {revision} contents={fingerprint}\n'
         (context / 'sources' / f'{module}.txt').write_text(metadata)
@@ -138,6 +162,7 @@ def prepare(here, repository, context):
         if count != 1:
             raise ValueError(f'Cannot locate {module} checkout in Containerfile')
     (context / 'Containerfile').write_text(recipe)
+    return detected
 
 
 def main():
@@ -150,9 +175,10 @@ def main():
     here = Path(__file__).resolve().parent
     with tempfile.TemporaryDirectory(prefix='ecmc-local-') as temp:
         context = Path(temp)
-        prepare(here, here.parent, context)
-        versions = [f'{m.upper()}_VERSION={getattr(args, m + "_version")}'
-                    for m in MODULES if getattr(args, m + '_version')]
+        detected = prepare(here, here.parent, context)
+        selected = {m: getattr(args, m + '_version') or detected.get(m) for m in MODULES}
+        versions = [f'{m.upper()}_VERSION={v}' for m, v in selected.items() if v]
+        print('Local module versions: ' + ', '.join(versions), file=sys.stderr)
         if any(not re.fullmatch(r'[a-zA-Z0-9_.+\-]+', v.split('=', 1)[1]) for v in versions):
             raise ValueError('Invalid module version name')
         fingerprint = hashlib.sha256((digest_tree(context) + repr(versions)).encode()).hexdigest()

@@ -74,7 +74,13 @@ local build can take as long as a normal image build. Deleting the image or
 pruning the layer cache requires rebuilding. A failed build never starts the IOC.
 Switching branches, pulling updates or editing files is detected on the next launch.
 
-`--MODULE-version` sets the installed name, independently of the local revision.
+Local builds automatically use the ECMC and ecmccfg release branch names
+(e.g. v11.2.3_RC1), or an exact release tag / uniquely matching release ref
+for detached checkouts. Other revisions use a 0.0.0_git<short SHA> name.
+ecmccomp retains PSI_default unless explicitly overridden.
+`--MODULE-version` overrides the detected installed name. The image cache
+includes the selected names, so changing a name triggers a rebuild even if
+the source contents are unchanged.
 `--local-sources` cannot be combined with remote/ref rebuild options. Without
 `--local-sources`, CLI behavior remains unchanged: use the selected prebuilt
 image or explicit remote refs. Uncheck the GUI option to use a prebuilt image.
@@ -148,8 +154,7 @@ The output image defaults to `ecmc-dev:simulation`; use `--image TAG` to choose
 another tag. The build uses this repository's Containerfile and defaults for
 unspecified sources, rather than modifying the existing image. Module version
 options also set installed module names during a build. Without rebuild options,
-they only select versions already installed in the image. Installed module names
-do not automatically follow source branch/tag names.
+they only select versions already installed in the image. For remote builds, installed module names do not automatically follow source branch/tag names; local builds detect them as described above.
 
 Use `--dry-run` to print both commands without building or starting anything.
 
