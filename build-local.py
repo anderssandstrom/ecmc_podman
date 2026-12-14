@@ -158,10 +158,24 @@ def prepare(here, repository, context, plugins=False):
         pattern = rf'RUN echo "{module.upper()} refresh: .*?\n    && checkout-source .*? {re.escape(target)}\n'
         if module in PLUGINS:
             pattern = rf'RUN if \[\[ "\$BUILD_ECMC_PLUGINS" == 1 \]\]; then checkout-source .*? {re.escape(target)}; fi\n'
-        replacement = (f'RUN rm -rf {target}\n'
-                       f'ADD sources/{module}.tar {target}/\n'
+        # Do not trust an ADD layer cache to identify a changed tar archive.
+        # Embed its digest in the extraction command and verify the actual bytes.
+        replacement = (f'COPY sources/{module}.tar /tmp/{module}-source.tar\n'
                        f'COPY sources/{module}.txt /tmp/{module}-source.txt\n'
-                       f'RUN cat /tmp/{module}-source.txt >> /opt/source-revisions.txt\n')
+                       f'RUN echo "{fingerprint}  /tmp/{module}-source.tar" | sha256sum -c - '
+                       f'&& rm -rf {target} && mkdir -p {target} '
+                       f'&& tar -xf /tmp/{module}-source.tar -C {target} '
+                       f'&& rm /tmp/{module}-source.tar '
+                       f'&& cat /tmp/{module}-source.txt >> /opt/source-revisions.txt\n')
+        if module == 'ecmc':
+            # Compare the actual compiler inputs against the host worktree.
+            for header in ('devEcmcSup/main/ecmcIoConfig.h',
+                           'devEcmcSup/plc/ecmcPLCMain.h'):
+                path = root / header
+                if path.is_file():
+                    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                    replacement += (f'RUN echo "{digest}  {target}/{header}" '
+                                    f'| sha256sum -c -\n')
         recipe, count = re.subn(pattern, replacement, recipe)
         if count != 1:
             raise ValueError(f'Cannot locate {module} checkout in Containerfile')
@@ -180,7 +194,8 @@ def main():
     here = Path(__file__).resolve().parent
     with tempfile.TemporaryDirectory(prefix='ecmc-local-') as temp:
         context = Path(temp)
-        detected = prepare(here, here.parent, context, plugins=args.plugins)
+        detected = (prepare(here, here.parent, context, plugins=True) if args.plugins
+                    else prepare(here, here.parent, context))
         selected = {m: getattr(args, m + '_version') or detected.get(m) for m in (MODULES | (PLUGINS if args.plugins else {}))}
         versions = [f'{m.upper()}_VERSION={v}' for m, v in selected.items() if v]
         if args.plugins:
