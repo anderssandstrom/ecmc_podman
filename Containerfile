@@ -322,6 +322,24 @@ RUN echo "=== Installed ECMC files ===" \
     && echo "ECMC ${ECMC_VERSION} successfully installed"
 
 # ======================================================================
+# Optional ECMC plugins (simulation/test builds)
+# ======================================================================
+
+ARG BUILD_ECMC_PLUGINS=0
+COPY container/build-ecmc-plugin.sh /tmp/build-ecmc-plugin.sh
+ARG ECMC_PLUGIN_SAFETY_REF=5125c4a861e4d49cbf4604945fe0842010f1210f
+ARG ECMC_PLUGIN_SAFETY_VERSION=0.0.0_test
+ARG ECMC_PLUGIN_SAFETY_REPOSITORY=https://github.com/paulscherrerinstitute/ecmc_plugin_safety.git
+RUN if [[ "$BUILD_ECMC_PLUGINS" == 1 ]]; then checkout-source "$ECMC_PLUGIN_SAFETY_REPOSITORY" "$ECMC_PLUGIN_SAFETY_REF" /opt/ecmc_plugin_safety; fi
+RUN if [[ "$BUILD_ECMC_PLUGINS" == 1 ]]; then /bin/bash /tmp/build-ecmc-plugin.sh /opt/ecmc_plugin_safety "$ECMC_PLUGIN_SAFETY_VERSION" "$ECMC_VERSION" "$EPICS_VERSION"; fi
+
+ARG ECMC_PLUGIN_DAQ_REF=135d738eb012a91b1c91c10ec80c3d77bf23c942
+ARG ECMC_PLUGIN_DAQ_VERSION=0.0.0_test
+ARG ECMC_PLUGIN_DAQ_REPOSITORY=https://github.com/paulscherrerinstitute/ecmc_plugin_daq.git
+RUN if [[ "$BUILD_ECMC_PLUGINS" == 1 ]]; then checkout-source "$ECMC_PLUGIN_DAQ_REPOSITORY" "$ECMC_PLUGIN_DAQ_REF" /opt/ecmc_plugin_daq; fi
+RUN if [[ "$BUILD_ECMC_PLUGINS" == 1 ]]; then /bin/bash /tmp/build-ecmc-plugin.sh /opt/ecmc_plugin_daq "$ECMC_PLUGIN_DAQ_VERSION" "$ECMC_VERSION" "$EPICS_VERSION"; fi
+
+# ======================================================================
 # ecmccomp
 # ======================================================================
 
