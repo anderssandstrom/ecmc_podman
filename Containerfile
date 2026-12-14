@@ -301,9 +301,11 @@ RUN echo "=== ECMC build configuration ===" \
 COPY container/patch-psi-install.py /tmp/patch-psi-install.py
 RUN python3 /tmp/patch-psi-install.py
 RUN make build \
+       IGNORE_SUBMODULES=".% ecmc" \
        EPICS_VERSIONS=${EPICS_VERSION} \
        LIBVERSION=${ECMC_VERSION} \
     && make install \
+       IGNORE_SUBMODULES=".% ecmc" \
        EPICS_VERSIONS=${EPICS_VERSION} \
        LIBVERSION=${ECMC_VERSION}
 
