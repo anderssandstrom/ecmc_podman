@@ -10,6 +10,7 @@ RUN chmod +x /usr/local/bin/checkout-source
 
 RUN apt-get update && apt-get install -y \
     build-essential \
+    gawk \
     git \
     wget \
     curl \
