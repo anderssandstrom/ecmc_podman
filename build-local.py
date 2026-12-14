@@ -15,6 +15,8 @@ import tempfile
 
 MODULES = {'ecmc': '/opt/ECMC_makefile/ecmc',
            'ecmccomp': '/opt/ecmccomp', 'ecmccfg': '/opt/ecmccfg'}
+PLUGINS = {'ecmc_plugin_safety': '/opt/ecmc_plugin_safety',
+           'ecmc_plugin_daq': '/opt/ecmc_plugin_daq'}
 LABEL = 'org.ecmc.local-sources'
 
 
@@ -136,12 +138,12 @@ def source_version(root):
             return releases[0]
     return '0.0.0_git' + git(root, 'rev-parse', '--short=12', 'HEAD').decode().strip()
 
-def prepare(here, repository, context):
+def prepare(here, repository, context, plugins=False):
     shutil.copytree(here / 'container', context / 'container', ignore=shutil.ignore_patterns('__pycache__'))
     shutil.copyfile(here / 'prepare-startup.py', context / 'prepare-startup.py')
     recipe = (here / 'Containerfile').read_text()
     detected = {}
-    for module, target in MODULES.items():
+    for module, target in (MODULES | (PLUGINS if plugins else {})).items():
         root = repository / module
         (context / 'sources').mkdir(exist_ok=True)
         source_archive = context / 'sources' / f'{module}.tar'
@@ -154,6 +156,8 @@ def prepare(here, repository, context):
         metadata = f'{target} local {revision} contents={fingerprint}\n'
         (context / 'sources' / f'{module}.txt').write_text(metadata)
         pattern = rf'RUN echo "{module.upper()} refresh: .*?\n    && checkout-source .*? {re.escape(target)}\n'
+        if module in PLUGINS:
+            pattern = rf'RUN if \[\[ "\$BUILD_ECMC_PLUGINS" == 1 \]\]; then checkout-source .*? {re.escape(target)}; fi\n'
         replacement = (f'RUN rm -rf {target}\n'
                        f'ADD sources/{module}.tar {target}/\n'
                        f'COPY sources/{module}.txt /tmp/{module}-source.txt\n'
@@ -169,15 +173,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--image', required=True)
     parser.add_argument('--dry-run', action='store_true')
-    for module in MODULES:
-        parser.add_argument(f'--{module}-version')
+    parser.add_argument('--plugins', action='store_true', help='Build both local plugin submodules')
+    for module in MODULES | PLUGINS:
+        parser.add_argument(f"--{module.replace('_', '-')}-version", dest=module + '_version')
     args = parser.parse_args()
     here = Path(__file__).resolve().parent
     with tempfile.TemporaryDirectory(prefix='ecmc-local-') as temp:
         context = Path(temp)
-        detected = prepare(here, here.parent, context)
-        selected = {m: getattr(args, m + '_version') or detected.get(m) for m in MODULES}
+        detected = prepare(here, here.parent, context, plugins=args.plugins)
+        selected = {m: getattr(args, m + '_version') or detected.get(m) for m in (MODULES | (PLUGINS if args.plugins else {}))}
         versions = [f'{m.upper()}_VERSION={v}' for m, v in selected.items() if v]
+        if args.plugins:
+            versions.append('BUILD_ECMC_PLUGINS=1')
         print('Local module versions: ' + ', '.join(versions), file=sys.stderr)
         if any(not re.fullmatch(r'[a-zA-Z0-9_.+\-]+', v.split('=', 1)[1]) for v in versions):
             raise ValueError('Invalid module version name')
