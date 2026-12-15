@@ -342,6 +342,12 @@ ARG ECMC_PLUGIN_DAQ_REPOSITORY=https://github.com/paulscherrerinstitute/ecmc_plu
 RUN if [[ "$BUILD_ECMC_PLUGINS" == 1 ]]; then checkout-source "$ECMC_PLUGIN_DAQ_REPOSITORY" "$ECMC_PLUGIN_DAQ_REF" /opt/ecmc_plugin_daq; fi
 RUN if [[ "$BUILD_ECMC_PLUGINS" == 1 ]]; then /bin/bash /tmp/build-ecmc-plugin.sh /opt/ecmc_plugin_daq "$ECMC_PLUGIN_DAQ_VERSION" "$ECMC_VERSION" "$EPICS_VERSION"; fi
 
+ARG ECMC_PLUGIN_FFT_REF=a49e9f28b3864c7b1d6c5e4c5913f539d359af03
+ARG ECMC_PLUGIN_FFT_VERSION=0.0.0_test
+ARG ECMC_PLUGIN_FFT_REPOSITORY=https://github.com/anderssandstrom/ecmc_plugin_fft.git
+RUN if [[ "$BUILD_ECMC_PLUGINS" == 1 ]]; then checkout-source "$ECMC_PLUGIN_FFT_REPOSITORY" "$ECMC_PLUGIN_FFT_REF" /opt/ecmc_plugin_fft; fi
+RUN if [[ "$BUILD_ECMC_PLUGINS" == 1 ]]; then /bin/bash /tmp/build-ecmc-plugin.sh /opt/ecmc_plugin_fft "$ECMC_PLUGIN_FFT_VERSION" "$ECMC_VERSION" "$EPICS_VERSION"; fi
+
 # ======================================================================
 # ecmccomp
 # ======================================================================

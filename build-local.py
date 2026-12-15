@@ -16,7 +16,8 @@ import tempfile
 MODULES = {'ecmc': '/opt/ECMC_makefile/ecmc',
            'ecmccomp': '/opt/ecmccomp', 'ecmccfg': '/opt/ecmccfg'}
 PLUGINS = {'ecmc_plugin_safety': '/opt/ecmc_plugin_safety',
-           'ecmc_plugin_daq': '/opt/ecmc_plugin_daq'}
+           'ecmc_plugin_daq': '/opt/ecmc_plugin_daq',
+           'ecmc_plugin_fft': '/opt/ecmc_plugin_fft'}
 LABEL = 'org.ecmc.local-sources'
 
 
@@ -187,7 +188,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--image', required=True)
     parser.add_argument('--dry-run', action='store_true')
-    parser.add_argument('--plugins', action='store_true', help='Build both local plugin submodules')
+    parser.add_argument('--plugins', action='store_true', help='Build local plugin submodules')
     for module in MODULES | PLUGINS:
         parser.add_argument(f"--{module.replace('_', '-')}-version", dest=module + '_version')
     args = parser.parse_args()
