@@ -17,7 +17,8 @@ MODULES = {'ecmc': '/opt/ECMC_makefile/ecmc',
            'ecmccomp': '/opt/ecmccomp', 'ecmccfg': '/opt/ecmccfg'}
 PLUGINS = {'ecmc_plugin_safety': '/opt/ecmc_plugin_safety',
            'ecmc_plugin_daq': '/opt/ecmc_plugin_daq',
-           'ecmc_plugin_fft': '/opt/ecmc_plugin_fft'}
+           'ecmc_plugin_fft': '/opt/ecmc_plugin_fft',
+           'ecmc_plugin_grbl': '/opt/ecmc_plugin_grbl'}
 LABEL = 'org.ecmc.local-sources'
 
 
