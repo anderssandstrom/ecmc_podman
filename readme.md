@@ -70,9 +70,32 @@ Local builds require host Git and Python 3. They include local source edits,
 detect source changes and reuse matching images or cached build layers.
 The original checkouts are not changed.
 
-Optional Safety, DAQ, FFT and GRBL builds are documented on the
-[plugin integration branch](https://github.com/anderssandstrom/ecmc_podman/tree/feature/plugin-integration-tests),
-which Engineering Studio currently uses for plugin testing.
+## Optional plugin builds
+
+The plugin-enabled build supports Safety, DAQ, FFT and GRBL. They are not
+included by default. From an initialized Engineering Studio checkout:
+
+```bash
+python3 ecmc_podman/build-local.py --plugins --image ecmc-dev:local-plugins
+./run_slit_tests.py --prebuilt --image ecmc-dev:local-plugins --loop both --case safety --case daq --case fft --case grbl
+```
+
+The local builder uses sibling plugin checkouts and includes them in the
+source fingerprint. For a standalone build using pinned remote sources:
+
+```bash
+./build-image.sh --image ecmc-dev:plugins --build-arg BUILD_ECMC_PLUGINS=1
+```
+
+Override individual plugin source refs, repositories and installed names with
+`--build-arg ECMC_PLUGIN_<NAME>_REF=...`, `_REPOSITORY` or `_VERSION`
+(NAME is SAFETY, DAQ, FFT or GRBL). The default remote installed plugin names
+are `0.0.0_test`. For local builds, use `build-local.py --help` for version
+overrides. Plugins must be compatible with the selected ECMC version.
+
+Building plugins does not automatically load or activate them. The IOC
+startup configuration controls that. Use a prebuilt plugin image rather than
+`run-sim.sh --local-sources` when you need the optional plugins.
 
 ## Custom builds and documentation
 
